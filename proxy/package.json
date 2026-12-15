@@ -1,0 +1,66 @@
+{
+  "name": "@wanghui-code/deveco-oauth",
+  "version": "1.6.2",
+  "description": "OpenCode plugin and local proxy that bring DevEco Code (Huawei) account login and models to opencode, Claude Code and any OpenAI-compatible client.",
+  "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/WangHui-code/DevEco-OAuth.git"
+  },
+  "bugs": {
+    "url": "https://github.com/WangHui-code/DevEco-OAuth/issues"
+  },
+  "main": "./dist/index.js",
+  "exports": {
+    "./server": "./dist-plugin/plugin-v2/index.js",
+    ".": "./dist/index.js"
+  },
+  "files": [
+    "dist",
+    "dist-plugin",
+    "scripts",
+    "CHANGELOG.md",
+    "CHANGELOG_zh.md",
+    "README.md",
+    "README_zh.md"
+  ],
+  "engines": {
+    "node": ">=20",
+    "opencode": ">=1.0.0"
+  },
+  "scripts": {
+    "start": "node dist/daemon.js",
+    "start:proxy": "node dist/proxy.js",
+    "build": "tsc && tsc -p tsconfig.plugin-v2.json",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.plugin-v2.json --noEmit",
+    "test": "vitest run",
+    "test:e2e": "node scripts/e2e/acp-mock-e2e.mjs",
+    "test:e2e:proxy": "node scripts/e2e/proxy-mock-e2e.mjs",
+    "test:e2e:real": "node scripts/e2e/acp-real-e2e.mjs",
+    "lint": "eslint src/",
+    "clean": "node -e \"import('fs').then(f=>{f.rmSync('dist',{recursive:true,force:true});f.rmSync('dist-plugin',{recursive:true,force:true})})\"",
+    "prepublishOnly": "npm run lint && npm test && npm run build"
+  },
+  "dependencies": {
+    "@ai-sdk/openai-compatible": "^2.0.94",
+    "undici": "^6.29.1"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@opencode-ai/plugin": "^1.17.6",
+    "@types/node": "^22.0.0",
+    "eslint": "^10.5.0",
+    "typescript": "^5.6.0",
+    "typescript-eslint": "^8.61.1",
+    "vitest": "^4.1.9"
+  },
+  "keywords": [
+    "opencode",
+    "opencode-plugin",
+    "deveco",
+    "huawei",
+    "harmonyos",
+    "ai-sdk"
+  ]
+}

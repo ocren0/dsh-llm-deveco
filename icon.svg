@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="DevEco Code">
+	<defs>
+		<linearGradient id="badge" x1="8" y1="6" x2="56" y2="58" gradientUnits="userSpaceOnUse">
+			<stop offset="0" stop-color="#102A3C"/>
+			<stop offset="1" stop-color="#07131D"/>
+		</linearGradient>
+		<linearGradient id="glyph" x1="18" y1="16" x2="44" y2="48" gradientUnits="userSpaceOnUse">
+			<stop offset="0" stop-color="#5FE3C0"/>
+			<stop offset="1" stop-color="#2BA8FF"/>
+		</linearGradient>
+	</defs>
+	<rect x="2" y="2" width="60" height="60" rx="15" fill="url(#badge)"/>
+	<rect x="2" y="2" width="60" height="60" rx="15" fill="none" stroke="#2BA8FF" stroke-opacity="0.35" stroke-width="1.5"/>
+	<path fill="url(#glyph)" fill-rule="evenodd" d="M18 16 H29 A15 15 0 0 1 29 46 H18 Z M24 22.5 H29 A8.5 8.5 0 0 1 29 39.5 H24 Z"/>
+	<path fill="#FF9A45" d="M30.6 25.6 L33.4 30.4 H31.2 L33.2 36.4 L28.6 31.2 H31.1 Z"/>
+</svg>

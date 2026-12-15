@@ -1,0 +1,93 @@
+# dsh-llm-deveco
+
+Use the free **DevEco Code** models (Huawei) inside DeepSeek Harness — `DeepSeek-V4.1-Flash` and `GLM-5.3`, on your own Huawei account, with no API key to copy around.
+
+The plugin does two things:
+
+1. **Hosts the DevEco OAuth proxy.** `proxy/` is a small loopback HTTP proxy that speaks OpenAI Chat Completions and (optionally) Anthropic Messages, signs its requests with the Huawei account token, and refreshes that token by itself. It listens on `127.0.0.1:17128` by default.
+2. **Registers the `deveco-code` provider** in the host, pointing at that proxy, and keeps the model list in sync with whatever the proxy advertises.
+
+Everything is local: the proxy only listens on loopback, and no traffic goes anywhere except DevEco's own API.
+
+## Install
+
+1. Install this folder as a DSH bundle — in DSH Desktop open *Plugins → Add plugin*, or from a terminal:
+
+   ```bash
+   dsh plugin --profile <profile> add https://github.com/ocren0/dsh-llm-deveco
+   ```
+
+   (`<profile>` is the profile your DSH instance actually uses, e.g. `desktop`.)
+2. Restart DSH so the host loads the plugin.
+3. Sign in once — see below.
+
+The bundle inserts one Loader entry:
+
+```yaml
+- insert:
+    - id: dsh-llm-deveco
+      name: dsh-llm-deveco
+```
+
+## Sign in
+
+Open **http://127.0.0.1:17128/v2/login** in any browser and complete the Huawei account flow. The proxy stores the token itself and renews it before it expires, so this is a one-time step; `http://127.0.0.1:17128/v2/status` shows the session state (`logged_in`, `user`, `expires_in_ms`).
+
+Check the provider is live with:
+
+```bash
+curl http://127.0.0.1:17128/v2/models
+curl http://127.0.0.1:17128/v2/chat/completions \
+  -H 'content-type: application/json' \
+  -d '{"model":"DeepSeek-V4.1-Flash-1017","messages":[{"role":"user","content":"hi"}]}'
+```
+
+Then pick **DevEco Code** in the model picker.
+
+## Configuration
+
+All keys are optional — the defaults are what you want on a normal machine.
+
+```yaml
+- id: dsh-llm-deveco
+  config:
+    port: 17128          # preferred proxy port
+    extraPorts: 2        # if taken, also try 17129, 17130
+    reuseExisting: true  # reuse a healthy proxy already listening, never stop one we did not start
+    displayName: DevEco Code
+    modelIds: []         # restrict to these ids; empty = everything the proxy lists
+    refreshMinutes: 10   # re-read /v2/models this often; 0 disables
+```
+
+Behaviour worth knowing:
+
+- **Port already in use.** If a healthy DevEco proxy already answers on the port (which is the case when you also run the proxy by hand), the plugin reuses it and leaves it alone on shutdown. If the port is owned by something else, it walks up through `extraPorts` and starts its own proxy on the first free port.
+- **Model catalog.** Read from the proxy at startup and re-read every `refreshMinutes`. If the proxy cannot be reached, the plugin keeps the catalog it has and logs a warning rather than emptying the picker.
+- **No credentials in DSH.** The provider hands the proxy a constant placeholder key; the real token never leaves the proxy's own storage.
+
+## Where the token lives
+
+The proxy keeps its session in `<opencode config dir>/deveco-oauth/jwt.json`, a mode-0600 JSON file. The directory is `$OPENCODE_CONFIG_DIR` when set, otherwise `$XDG_CONFIG_HOME/opencode`, otherwise `~/.config/opencode` — so on Windows it lands in `%USERPROFILE%\.config\opencode\deveco-oauth\jwt.json`. Deleting that file logs you out; `/v2/logout` does the same thing politely.
+
+## Notes
+
+- This is an **unofficial** integration. It uses the same endpoints the DevEco Code assistant uses, under your own account and its free quota. Rate limits and quotas are whatever Huawei applies; treat heavy automation as your own risk.
+- The proxy is vendored from [`@wanghui-code/deveco-oauth`](https://www.npmjs.com/package/@wanghui-code/deveco-oauth) (MIT); `index.js` is the DSH side that hosts it and registers the provider.
+- Free-tier models are text-only. Image input and tool-call round-trips depend on what the upstream model supports; both bundled models are plain chat models.
+
+## Development
+
+- `index.js` — provider registration, proxy lifecycle and the `Config` schema.
+- `lib/catalog.js` — dependency-free helpers: catalog parsing, port candidate order, model descriptors and single-flight refresh.
+- `test/catalog.test.mjs` — `node:test` coverage for those helpers.
+- `proxy/` — vendored DevEco OAuth proxy (`@wanghui-code/deveco-oauth`, MIT); its own `package.json` and built `dist/` are self-contained.
+
+Run the tests with plain Node (>= 20.11, no install step needed):
+
+```bash
+npm test
+```
+
+## License
+
+MIT
