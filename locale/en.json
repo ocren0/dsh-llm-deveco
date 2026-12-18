@@ -1,7 +1,7 @@
 {
 	"meta": {
 		"title": "DevEco Code",
-		"description": "Free DeepSeek V4.1 and GLM-5.3 models from Huawei DevEco Code, with the local OAuth proxy hosted for you.",
+		"description": "Free DeepSeek V4.1 model from Huawei DevEco Code, with the local OAuth proxy hosted for you.",
 		"detail": "The plugin starts the DevEco OAuth proxy on 127.0.0.1:17128 (or reuses one already running), registers the deveco-code provider and keeps its model catalog in sync with the proxy. Sign in once with a Huawei account at http://127.0.0.1:17128/v2/login; the token is stored by the proxy and refreshed automatically."
 	}
 }

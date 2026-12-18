@@ -176,6 +176,11 @@ export const DEVECO_GLM_OUTPUT_LIMIT = 32_000;
 export const DEVECO_MODEL_LIMITS = {
     "GLM-5.1": { context: DEVECO_GLM_CONTEXT_LIMIT, output: DEVECO_GLM_OUTPUT_LIMIT },
     "GLM-5.3": { context: DEVECO_GLM_CONTEXT_LIMIT, output: DEVECO_GLM_OUTPUT_LIMIT },
+    // The ids the channel actually serves today (modelConfig version 20). DeepSeek
+    // is the whole text catalog now; the GLM entries above are kept because an
+    // account whose channel still advertises them must still be clamped to the
+    // product caps rather than the public Zhipu specs.
+    "DeepSeek-V4.1-Flash-1017": { context: 1_048_576, output: 131_072 },
 };
 /**
  * Names shown to clients. DevEco serves Huawei-deployed GLM variants, not the
@@ -250,21 +255,18 @@ export const DEVECO_DEFAULTS = {
         api: DEVECO_API_BASE,
         env: [],
         models: {
-            "GLM-5.3": {
-                name: "GLM-5.3",
+            // Only reached while the proxy has no DevEco credentials: this list is
+            // the /v2/models answer of an unauthenticated proxy. It used to carry
+            // GLM-5.1/GLM-5.3, but the channel's modelConfig (version 20, read from
+            // the official client's own cache) lists DeepSeek alone — so a stale
+            // static list was the reason a working DeepSeek channel showed two GLM
+            // ids and no DeepSeek at all. Keep this in step with the channel.
+            "DeepSeek-V4.1-Flash-1017": {
+                name: "DeepSeek-V4.1-Flash-1017",
                 reasoning: true,
                 tool_call: true,
-                // The DevEco channel declares a lower per-product limit than the
-                // public Zhipu model; use the channel's numbers, not official specs.
-                limit: DEVECO_MODEL_LIMITS["GLM-5.3"],
-                modalities: { input: ["text"], output: ["text"] },
-            },
-            "GLM-5.1": {
-                name: "GLM-5.1",
-                reasoning: true,
-                tool_call: true,
-                limit: DEVECO_MODEL_LIMITS["GLM-5.1"],
-                modalities: { input: ["text"], output: ["text"] },
+                limit: DEVECO_MODEL_LIMITS["DeepSeek-V4.1-Flash-1017"],
+                modalities: { input: ["text", "image", "video"], output: ["text"] },
             },
             "Qwen3_5_397B_A17B_w8a8_single": {
                 name: "Qwen3_5_397B_A17B_w8a8_single",
@@ -274,7 +276,7 @@ export const DEVECO_DEFAULTS = {
         },
     },
     taskDefaultModelMap: {
-        small_model: "GLM-5.1",
+        small_model: "DeepSeek-V4.1-Flash-1017",
         ui_verification: "Qwen3_5_397B_A17B_w8a8_single",
         blacklist: "Qwen3_5_397B_A17B_w8a8_single",
     },

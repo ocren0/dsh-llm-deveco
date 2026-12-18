@@ -15,7 +15,7 @@ import { resolveRetryPolicy } from "@deepseek-ai/dsh-llm";
 import { PiAiAdapter } from "@deepseek-ai/dsh-llm-pi-ai";
 import { createProvider } from "@earendil-works/pi-ai";
 import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
-import { buildModelDescriptors, parseModelCatalog, portCandidates, singleFlight } from "./lib/catalog.js";
+import { buildModelDescriptors, parseModelCatalog, portCandidates, resolveCatalog, singleFlight } from "./lib/catalog.js";
 
 /** Stable Cordis plugin name. */
 export const name = "dsh-llm-deveco";
@@ -38,19 +38,23 @@ const API_KEY_PLACEHOLDER = "deveco-oauth";
 const LOOPBACK = "127.0.0.1";
 const PROXY_URL = new URL("./proxy/dist/proxy.js", import.meta.url).href;
 
-/** 代理不可用时的兜底清单（与 17128 的 /v2/models 一致）。 */
-const FALLBACK_MODELS = [
+/**
+ * 内置目录，也是代理「尚未登录」时模型选择器显示的内容。
+ *
+ * 代理未登录时 `/v2/models` 返回的是它编译期写死的静态清单（见
+ * `proxy/dist/config.js` 的 `DEVECO_DEFAULTS`），不是渠道真实目录。旧版清单里
+ * 只有 GLM-5.1 / GLM-5.3，而上游 modelConfig 的 version 20 只剩
+ * DeepSeek-V4.1-Flash-1017（外加被黑名单掉的视觉模型
+ * Qwen3_5_397B_A17B_w8a8_single）——这正是「本机能用 DeepSeek，插件列表里却只有
+ * 两个 GLM」的原因。所以内置目录跟随上游当前清单；登录之后仍然以代理返回的
+ * 实时目录为准。
+ */
+const BUILTIN_MODELS = [
 	{
 		id: "DeepSeek-V4.1-Flash-1017",
 		name: "DeepSeek V4.1 Flash (DevEco)",
 		contextWindow: 1048576,
 		maxTokens: 131072
-	},
-	{
-		id: "GLM-5.3-DevEco",
-		name: "GLM-5.3 (DevEco)",
-		contextWindow: 170000,
-		maxTokens: 32000
 	}
 ];
 
@@ -134,7 +138,9 @@ export function apply(ctx, config) {
 	let livePort = basePort;
 	/** The proxy this plugin started, if any. External proxies are never stored here. */
 	let ownedProxy = null;
-	let models = FALLBACK_MODELS.slice();
+	let models = BUILTIN_MODELS.slice();
+	/** Whether the proxy holds DevEco credentials; only then is its catalog real. */
+	let proxyAuthenticated = false;
 	let lastRefreshAt = 0;
 	let disposed = false;
 
@@ -193,21 +199,39 @@ export function apply(ctx, config) {
 		return;
 	}
 
-	/** Read `/v2/models` and replace the catalog when it answers. */
+	/**
+	 * Read `/v2/status` and `/v2/models`, then recompute the catalog.
+	 *
+	 * The status probe is not optional: a logged-out proxy answers `/v2/models`
+	 * from its frozen static defaults, which is how this plugin ended up listing
+	 * two GLM ids on a DeepSeek-only channel. Its catalog is therefore only
+	 * trusted when `logged_in` is true; otherwise the built-in catalog wins.
+	 */
 	const refreshModels = singleFlight(async () => {
+		const status = await probeStatus(livePort);
+		if (status !== undefined) proxyAuthenticated = status.logged_in === true;
+
+		let proxyCatalog = [];
 		try {
 			const response = await fetch(`${baseUrl()}/models`, {
 				headers: { Authorization: `Bearer ${API_KEY_PLACEHOLDER}` },
 				signal: AbortSignal.timeout(8000)
 			});
 			if (!response.ok) throw new Error(`models endpoint answered HTTP ${response.status}`);
-			const body = await response.json();
-			const catalog = parseModelCatalog(body, filterIds);
-			if (catalog.length > 0) models = catalog;
-			lastRefreshAt = Date.now();
+			proxyCatalog = parseModelCatalog(await response.json(), filterIds);
 		} catch (error) {
-			ctx.logger.warn(`dsh-llm-deveco: keeping the current model list (${error instanceof Error ? error.message : String(error)})`);
+			ctx.logger.warn(`dsh-llm-deveco: cannot read the proxy model list (${error instanceof Error ? error.message : String(error)})`);
 		}
+
+		const next = resolveCatalog({
+			proxyCatalog,
+			proxyAuthenticated,
+			builtinCatalog: BUILTIN_MODELS,
+			filterIds
+		});
+		if (next.length > 0) models = next;
+		lastRefreshAt = Date.now();
+		return proxyAuthenticated;
 	});
 
 	const stopOwnedProxy = async () => {
@@ -265,12 +289,11 @@ export function apply(ctx, config) {
 		const boot = (async () => {
 			const ready = await startProxy();
 			if (!ready || disposed) return;
-			await refreshModels();
+			const authenticated = await refreshModels();
 			if (disposed) return;
-			const status = await probeStatus(livePort);
-			if (status?.logged_in === false) {
+			if (!authenticated) {
 				ctx.logger.info(
-					`dsh-llm-deveco: no DevEco account is signed in; open http://${LOOPBACK}:${livePort}/v2/login in a browser to sign in`
+					`dsh-llm-deveco: no DevEco account is signed in yet, so the model list is the plugin's built-in catalog (DeepSeek-V4.1-Flash-1017). Open http://${LOOPBACK}:${livePort}/v2/login in a browser to sign in and switch to the live channel catalog`
 				);
 			}
 		})().catch((error) => {

@@ -1,7 +1,7 @@
 {
 	"meta": {
 		"title": "DevEco Code",
-		"description": "接入华为 DevEco Code 的免费 DeepSeek V4.1 / GLM-5.3 模型，插件自动托管本地 OAuth 代理。",
+		"description": "接入华为 DevEco Code 的免费 DeepSeek V4.1 模型，插件自动托管本地 OAuth 代理。",
 		"detail": "插件会在 127.0.0.1:17128 启动 DevEco OAuth 代理（已有健康的代理则直接复用），注册 deveco-code provider，并跟随代理的模型目录自动更新。首次使用在浏览器打开 http://127.0.0.1:17128/v2/login 用华为账号登录一次，令牌由代理保存并自动续期。"
 	}
 }
