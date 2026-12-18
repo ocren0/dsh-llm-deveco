@@ -1,6 +1,6 @@
 # dsh-llm-deveco
 
-Use the free **DevEco Code** models (Huawei) inside DeepSeek Harness — `DeepSeek-V4.1-Flash` and `GLM-5.3`, on your own Huawei account, with no API key to copy around.
+Use the free **DevEco Code** model (Huawei) inside DeepSeek Harness — today the channel serves `DeepSeek-V4.1-Flash-1017`, on your own Huawei account, with no API key to copy around.
 
 The plugin does two things:
 
@@ -62,7 +62,7 @@ All keys are optional — the defaults are what you want on a normal machine.
 Behaviour worth knowing:
 
 - **Port already in use.** If a healthy DevEco proxy already answers on the port (which is the case when you also run the proxy by hand), the plugin reuses it and leaves it alone on shutdown. If the port is owned by something else, it walks up through `extraPorts` and starts its own proxy on the first free port.
-- **Model catalog.** Read from the proxy at startup and re-read every `refreshMinutes`. If the proxy cannot be reached, the plugin keeps the catalog it has and logs a warning rather than emptying the picker.
+- **Model catalog.** Read from the proxy at startup and re-read every `refreshMinutes`. A proxy with no DevEco session answers `/v2/models` from the static list it was built with, not from the channel, so while no account is signed in the plugin shows its own built-in catalog (`DeepSeek-V4.1-Flash-1017`) and only trusts the proxy once `/v2/status` reports `logged_in: true`. If the proxy cannot be reached at all, the plugin keeps the catalog it has and logs a warning rather than emptying the picker.
 - **No credentials in DSH.** The provider hands the proxy a constant placeholder key; the real token never leaves the proxy's own storage.
 
 ## Where the token lives
@@ -73,7 +73,7 @@ The proxy keeps its session in `<opencode config dir>/deveco-oauth/jwt.json`, a 
 
 - This is an **unofficial** integration. It uses the same endpoints the DevEco Code assistant uses, under your own account and its free quota. Rate limits and quotas are whatever Huawei applies; treat heavy automation as your own risk.
 - The proxy is vendored from [`@wanghui-code/deveco-oauth`](https://www.npmjs.com/package/@wanghui-code/deveco-oauth) (MIT); `index.js` is the DSH side that hosts it and registers the provider.
-- Free-tier models are text-only. Image input and tool-call round-trips depend on what the upstream model supports; both bundled models are plain chat models.
+- The plugin's model descriptors declare text-only models without reasoning-effort support, whatever the upstream model offers; tool-call round-trips are passed through as the proxy normalises them.
 
 ## Development
 

@@ -5,9 +5,12 @@ import {
 	DEFAULT_CONTEXT_WINDOW,
 	DEFAULT_MAX_TOKENS,
 	buildModelDescriptors,
+	filterCatalog,
+	mergeCatalogs,
 	parseModelCatalog,
 	portCandidates,
 	positiveInt,
+	resolveCatalog,
 	singleFlight
 } from "../lib/catalog.js";
 
@@ -169,4 +172,72 @@ test("singleFlight resets after a synchronous throw inside the task", async () =
 	});
 	await assert.rejects(run, /sync boom/);
 	assert.equal(await run(), 2);
+});
+
+test("filterCatalog applies the modelIds allow-list to a built-in catalog", () => {
+	const catalog = [{ id: "a" }, { id: "b" }, { id: "c" }];
+	assert.deepEqual(filterCatalog(catalog, new Set()).map((m) => m.id), ["a", "b", "c"]);
+	assert.deepEqual(filterCatalog(catalog, []).map((m) => m.id), ["a", "b", "c"]);
+	assert.deepEqual(filterCatalog(catalog, new Set(["b"])).map((m) => m.id), ["b"]);
+	assert.deepEqual(filterCatalog(catalog, ["a", "c"]).map((m) => m.id), ["a", "c"]);
+	assert.deepEqual(filterCatalog(catalog, new Set()), catalog);
+	assert.notEqual(filterCatalog(catalog, new Set()), catalog, "must not hand out the caller's array");
+});
+
+test("mergeCatalogs unions by id, keeps primary order and lets primary win", () => {
+	const primary = [
+		{ id: "deepseek", maxTokens: 1 },
+		{ id: "shared", maxTokens: 1 }
+	];
+	const secondary = [
+		{ id: "shared", maxTokens: 2 },
+		{ id: "glm", maxTokens: 3 }
+	];
+	assert.deepEqual(mergeCatalogs(primary, secondary), [
+		{ id: "deepseek", maxTokens: 1 },
+		{ id: "shared", maxTokens: 1 },
+		{ id: "glm", maxTokens: 3 }
+	]);
+	assert.deepEqual(mergeCatalogs([], secondary), secondary);
+	assert.deepEqual(mergeCatalogs(primary, []), primary);
+});
+
+test("resolveCatalog trusts the proxy only when it is authenticated", () => {
+	const proxyCatalog = [
+		{ id: "GLM-5.1-DevEco", contextWindow: 170000, maxTokens: 32000 },
+		{ id: "GLM-5.3-DevEco", contextWindow: 170000, maxTokens: 32000 }
+	];
+	const builtinCatalog = [{ id: "DeepSeek-V4.1-Flash-1017", contextWindow: 1048576, maxTokens: 131072 }];
+
+	// Signed in: the proxy is reading the channel, so its answer is the truth.
+	assert.deepEqual(
+		resolveCatalog({ proxyCatalog, proxyAuthenticated: true, builtinCatalog, filterIds: new Set() }),
+		proxyCatalog
+	);
+	// Signed out: the proxy is replaying its frozen static defaults, which is how a
+	// DeepSeek-only channel advertised two GLM ids. The built-in catalog wins.
+	assert.deepEqual(
+		resolveCatalog({ proxyCatalog, proxyAuthenticated: false, builtinCatalog, filterIds: new Set() }),
+		builtinCatalog
+	);
+});
+
+test("resolveCatalog falls back instead of returning an empty or filtered-out list", () => {
+	const proxyCatalog = [{ id: "GLM-5.3-DevEco" }];
+	const builtinCatalog = [{ id: "DeepSeek-V4.1-Flash-1017" }];
+	// Signed in but the proxy advertised nothing: keep a usable list.
+	assert.deepEqual(
+		resolveCatalog({ proxyCatalog: [], proxyAuthenticated: true, builtinCatalog, filterIds: new Set() }),
+		builtinCatalog
+	);
+	// The allow-list applies to whichever catalog wins.
+	assert.deepEqual(
+		resolveCatalog({ proxyCatalog, proxyAuthenticated: true, builtinCatalog, filterIds: new Set(["GLM-5.3-DevEco"]) }),
+		proxyCatalog
+	);
+	assert.deepEqual(
+		resolveCatalog({ proxyCatalog, proxyAuthenticated: false, builtinCatalog, filterIds: new Set(["GLM-5.3-DevEco"]) }),
+		proxyCatalog,
+		"an allow-list nothing built-in matches must still surface what the proxy has"
+	);
 });
